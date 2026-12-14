@@ -29,11 +29,15 @@ parotta and biryani.
 
 | Command | Run |
 |---------|-----|
-| Install | TODO |
-| Dev     | TODO |
-| Test    | TODO |
-| Lint    | TODO |
-| Migrate | TODO |
+| Install | `npm ci` |
+| Dev     | `npm run dev` |
+| Test    | `npm test` |
+| Test:e2e | `npm run test:e2e` |
+| Build   | `npm run build` |
+| Lint    | `npm run lint` |
+| Migrate | `npm run migrate` |
+
+See [local setup](docs/SETUP.md) for PostgreSQL and browser tests.
 
 ## Rules
 

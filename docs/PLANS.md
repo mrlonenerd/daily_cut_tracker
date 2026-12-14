@@ -11,7 +11,7 @@ The first usable milestone is a manual daily log in Phase 3. Phase 7 delivers a 
 
 ## Phase 1 — Project setup and pull request checks
 
-**Status:** Not started
+**Status:** Done
 
 **Depends on:** No earlier phase
 
@@ -23,8 +23,9 @@ The first usable milestone is a manual daily log in Phase 3. Phase 7 delivers a 
 
 **Done when**
 
-- [ ] From a clean checkout, the documented install, migrate and dev commands start a working system. The page reaches the API and the API verifies database connectivity.
-- [ ] Every pull request runs lint and tests without production secrets. A deliberate failure on a test PR fails the check and fixing it restores green.
+- [x] From a clean checkout, the documented install, migrate and dev commands start a working system. The page reaches the API and the API verifies database connectivity.
+- [x] Every pull request runs lint and tests without production secrets. The [deliberate assertion failure](https://github.com/mrlonenerd/daily_cut_tracker/actions/runs/49279092891) was reverted on the PR branch, and [CI returned to green](https://github.com/mrlonenerd/daily_cut_tracker/actions/runs/49279859852).
+- [x] The branch is pushed and [PR #1](https://github.com/mrlonenerd/daily_cut_tracker/pull/1) is open with green CI.
 
 ## Phase 2 — Data, food table and API
 
