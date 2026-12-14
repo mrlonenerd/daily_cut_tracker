@@ -24,15 +24,11 @@ I want to lose fat while keeping my strength, with no fixed deadline or goal wei
 | --- | --- |
 | Logging time | Under 2 minutes total per day, including corrections |
 | Daily intake | See kcal and protein remaining at any time against 1,900 kcal and about 177 g of protein |
+| Meal plan | The daily target takes priority. I can edit the default meals. If their total exceeds the kcal target, warn me and show the excess without changing the plan or target. The current 2,030 kcal plan is 130 kcal over target. |
 | Protein consistency | Finish within 15 g of target on at least 5 days per week |
 | Steps | At least 7,000 corrected steps every day |
 | Weigh-ins | Log fasted weight at least 6 days per week |
-| Maintenance | Use 7-day weight averages and recorded intake over at least 2–3 weeks. Show confidence and aim for the estimate to settle within about 100 kcal per day after 3 weeks. |
-
-## Open questions
-
-- The five planned meals total 2,030 kcal and 178 g of protein. How should the plan account for the extra 130 kcal relative to the daily target?
-- Does “within 100 kcal” mean the estimate changes by at most that much between weeks, or that it falls within that range of a separate reference value?
+| Maintenance | Use 7-day weight averages and recorded intake over at least 2–3 weeks. Show confidence. Aim for stability after 3 weeks. The estimate is stable when it changes by less than 100 kcal per day in either direction week to week for 2 consecutive weeks. |
 
 ## Non-goals
 
