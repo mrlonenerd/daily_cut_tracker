@@ -11,7 +11,7 @@ The first usable milestone is a manual daily log in Phase 3. Phase 7 delivers a 
 
 ## Phase 1 — Project setup and pull request checks
 
-**Status:** Not started
+**Status:** In progress
 
 **Depends on:** No earlier phase
 
