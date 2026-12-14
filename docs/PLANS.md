@@ -84,6 +84,7 @@ Start the evaluation runner with new-meal cases. Use mocked API responses and fi
 - [ ] “700g rice, fried egg, 50g chicken” identifies three items and asks for any missing details. “2 idli, 1 dosa” uses verified portions. Tamil names and short aliases resolve correctly.
 - [ ] The same confirmed foods produce the same totals through manual and text entry. Only the food table supplies nutrition.
 - [ ] Unknown foods, malformed output, API failures and correction requests cannot create unintended entries. Manual logging still works.
+- [ ] Parse returns a plain draft. Confirm revalidates it on the server. Clear entries save automatically, unclear entries wait for clarification, repeated requests with the same ID save once, and Undo reverses only the last change.
 - [ ] The evaluation runner compares structured results with expected results and reports failures by case ID.
 
 ## Phase 4b — Corrections, dates and parser evaluation
@@ -103,7 +104,7 @@ Start the evaluation runner with new-meal cases. Use mocked API responses and fi
 - [ ] “Forgot an egg” adds one egg to the last meal. “That was boneless” updates the relevant chicken entry once. “Lunch” overrides the default meal and “yesterday dinner 2 parotta” targets yesterday's dinner.
 - [ ] Tests cover midnight, ambiguous references, missing meals and recalculation of only the affected day.
 - [ ] Run the live parser against all 30 user-written messages with expected results, covering both 4a and 4b. Supply fixed dates and prior meal context where needed. A message passes only when all expected items, quantities, meal, date and correction or clarification behaviour match. Count each message once.
-- [ ] **At least 85% pass, which requires 26 of 30.** Report the score and failing case IDs. Keep private messages and expected results outside Git and out of public logs. Use fictional equivalents for committed regression tests.
+- [ ] **At least 85% pass, which requires 26 of 30.** Report the score and failing case IDs. Commit the 30 cases and expected results in the user's writing style with fictional context, no weights or personal numbers. Choose the model after evaluation and record the baseline pass count for this set.
 
 ## Phase 5 — Protein gap and daily targets
 
@@ -130,14 +131,14 @@ Start the evaluation runner with new-meal cases. Use mocked API responses and fi
 
 **Goal.** Explain progress using intake and weight trends, with enough context to judge the estimate.
 
-**In scope.** Weight history, seven-day averages, weekly kcal and protein, corrected steps, training frequency, protein consistency and weigh-in adherence. Estimate maintenance from recorded intake and seven-day weight averages over at least 2–3 weeks. Show supporting data, confidence and week-to-week stability separately.
+**In scope.** Weight history, seven-day averages, weekly kcal and protein, corrected steps, training frequency, protein consistency and weigh-in adherence. Estimate maintenance from recorded intake and seven-day weight averages over at least 14 days. Show supporting data, confidence and week-to-week stability separately.
 
 **Out of scope.** Automatic target changes, body-fat predictions and goal-date forecasts.
 
 **Done when**
 
 - [ ] Fictional histories match hand-calculated averages. Missing days are never treated as zero. Show days within 15 g of the protein target against a goal of five per week, and weigh-ins against six per week.
-- [ ] Insufficient data produces an explanation. With enough data, the estimate shows its basis and confidence. Test the agreed calculation against known synthetic histories.
+- [ ] Insufficient data produces an explanation. With enough data, the estimate shows its basis and confidence. Test synthetic histories at the cutoffs. Require 14 days for an estimate. High requires at least 28 days, 85% intake coverage and 5 weigh-ins per week. Otherwise medium requires at least 14 days and 70% coverage. Other calculable estimates are low.
 - [ ] Mark stable only after two consecutive weekly changes of less than 100 kcal/day in absolute value. A change of exactly 100 resets the streak. Aim for stability after three weeks, but wait for three valid weekly estimates before claiming it.
 
 ## Phase 7 — Private account, demo and deployment
@@ -155,7 +156,7 @@ Start the evaluation runner with new-meal cases. Use mocked API responses and fi
 **Done when**
 
 - [ ] On a Pixel 8, log a representative fictional day including corrections in under two minutes total. The demo shows meals, corrections, protein gaps and trends.
-- [ ] Private and demo data stay isolated, including direct API requests. No secrets or real health records are committed or exposed in the demo.
+- [ ] Verify the Better Auth adapter schema and include a verification table only if required. Private and demo data stay isolated, including direct API requests. No secrets or real health records are committed or exposed in the demo.
 - [ ] Records survive redeployment. Verify migrations, backup recovery and the full mobile workflow.
 
 ## Phase 8 — Automated review and nightly evaluation
@@ -166,14 +167,14 @@ Start the evaluation runner with new-meal cases. Use mocked API responses and fi
 
 **Goal.** Catch code issues on pull requests and detect parser regressions between releases.
 
-**In scope.** Run Codex review on pull requests using the Codex GitHub Action alongside the existing lint and test checks. Schedule the live 30-message evaluation nightly using protected credentials and private evaluation data. Record aggregate scores and open a GitHub issue when accuracy drops.
+**In scope.** Run Codex review on pull requests using the Codex GitHub Action alongside the existing lint and test checks. Schedule the live 30-message evaluation nightly using protected credentials and the committed evaluation set. Open a GitHub issue if accuracy is below 85% or at least 2 fewer cases pass than the recorded baseline for the same set.
 
 **Out of scope.** Automatic fixes, automatic merges and publishing private messages.
 
 **Done when**
 
 - [ ] A test PR receives a Codex review and independent lint and test results.
-- [ ] A scheduled run evaluates all 30 cases. A controlled drop opens a regression issue with scores, run link and failing IDs only. An unchanged passing score opens no issue.
+- [ ] A scheduled run evaluates all 30 cases. A controlled drop opens a regression issue with scores, run link and failing IDs only. Test both triggers independently. With 28 baseline passes, 26 triggers an issue and 27 does not. With 26 baseline passes, 25 triggers the accuracy floor.
 - [ ] Infrastructure failures are distinguishable from a measured accuracy drop. Logs, artifacts and issues expose no credentials, private prompts or real meal data.
 
 ## Parallel work

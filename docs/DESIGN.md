@@ -2,9 +2,7 @@
 
 ## Open questions
 
-- Which small, low-cost OpenAI model meets the accuracy and latency goals? Choose using the private 30-message evaluation in [Phase 4](PLANS.md), then record the model and schema version with each run.
-- Which missing-day patterns should block an estimate after 14 days? How should a partial food log be marked complete? Show coverage counts before assigning confidence labels. Decide the thresholds before Phase 6.
-- Should the nightly issue trigger on any regression, falling below 85%, or both? Decide before Phase 8.
+- Which small, low-cost OpenAI model meets the accuracy and latency goals? Choose using the committed 30-message evaluation in [Phase 4](PLANS.md), then record the model and schema version with each run.
 
 ## Stack decisions
 
@@ -33,10 +31,9 @@ Every table below includes `user_id uuid NOT NULL`. It is the primary key of use
 | users | name text, email text, email_verified boolean, image text?, is_demo boolean, created_at timestamptz, updated_at timestamptz | PK user_id, global unique normalized email. Map Better Auth's user ID to user_id. |
 | accounts | ID, provider_id text, account_id text, password text?, access_token text?, refresh_token text?, id_token text?, scope text?, access_token_expires_at timestamptz?, refresh_token_expires_at timestamptz?, created_at timestamptz, updated_at timestamptz | Global unique (provider_id, account_id). Only credential accounts enabled. Better Auth manages password hashes. |
 | sessions | ID, token text, expires_at timestamptz, ip_address text?, user_agent text?, created_at timestamptz, updated_at timestamptz | Global unique token. Index expiry and user_id. |
-| verifications | ID, identifier text, value text, expires_at timestamptz, created_at timestamptz, updated_at timestamptz | Index identifier. Only support flows tied to a known user. Supply ownership through the adapter before enabling any verification flow. |
 | user_settings | kcal_target integer, protein_target_g numeric, steps_target integer, step_factor numeric, timezone text | PK user_id. Positive targets and factor. Timezone fixed to Asia/Kolkata. |
 
-Create the user identity in Phase 2. Add library-managed credentials and session support in Phase 7. Compare the [Better Auth schema](https://better-auth.com/docs/concepts/database) with the installed adapter before migration. Configure UUIDs and field mappings, test required user_id constraints, and avoid generating a second user table. Provision private and demo users administratively. Disable [public signup](https://better-auth.com/docs/reference/options) at the API, including direct requests.
+Create the user identity in Phase 2. Add library-managed credentials and session support in Phase 7. Compare the [Better Auth schema](https://better-auth.com/docs/concepts/database) with the installed adapter before migration. Better Auth lists verification in its core schema. Omit a standalone verifications table from the app design. Add the adapter-required table only if the configured adapter needs it, with user_id ownership checked before release. Configure UUIDs and field mappings, test required user_id constraints, and avoid generating a second user table. Provision private and demo users administratively. Disable [public signup](https://better-auth.com/docs/reference/options) at the API, including direct requests.
 
 ### Food and editable defaults
 
@@ -53,11 +50,11 @@ Create the user identity in Phase 2. Add library-managed credentials and session
 
 | Table | Columns besides user_id | Keys and rules |
 | --- | --- | --- |
-| daily_logs | ID, log_date date, weight_kg numeric?, steps_raw integer?, steps_corrected integer?, step_factor numeric, trained boolean?, cheat_day boolean, kcal_target integer, protein_target_g numeric, steps_target integer, revision integer | U(log_date) means UNIQUE(user_id, log_date). Weight positive, steps nonnegative and both present or both absent. Cheat flag defaults false. |
+| daily_logs | ID, log_date date, weight_kg numeric?, steps_raw integer?, steps_corrected integer?, step_factor numeric, trained boolean?, cheat_day boolean, kcal_target integer, protein_target_g numeric, steps_target integer | U(log_date) means UNIQUE(user_id, log_date). Weight positive, steps nonnegative and both present or both absent. Cheat flag defaults false. |
 | daily_plan_meals | ID, day_id uuid, slot text, planned_kcal numeric, planned_protein_g numeric, items jsonb, status text | day_id → daily_logs. U(day_id, slot) and U(day_id, id). Status pending, eaten or skipped. |
 | meals | ID, day_id uuid, daily_plan_meal_id uuid?, slot text?, logged_at timestamptz, updated_at timestamptz | day_id → daily_logs. (user_id, day_id, daily_plan_meal_id) references the matching daily plan row. U(daily_plan_meal_id) when present. Index (user_id, logged_at, id) for last logged meal. |
 | meal_items | ID, meal_id uuid, food_id uuid, grams numeric, name_at_log text, kcal_per_100g numeric, protein_g_per_100g numeric, estimated boolean | References meals and foods. Positive edible grams. Index (user_id, meal_id). Nutrition fields are server-copied snapshots. |
-| day_changes | ID, day_id uuid, request_id uuid, revision integer, inverse jsonb?, created_at timestamptz | day_id → daily_logs. U(request_id), U(day_id, revision). Supports retry detection and undo of the latest change without keeping raw chat text. |
+| day_changes | ID, day_id uuid, request_id uuid, inverse jsonb?, created_at timestamptz | day_id → daily_logs. U(request_id). Supports retry detection and undo of the latest change without keeping raw chat text. |
 
 ### Write rules
 
@@ -65,11 +62,11 @@ Create the user identity in Phase 2. Add library-managed credentials and session
 2. Store planned kcal and protein totals directly on each day's planned meal. Its compact items snapshot holds food IDs, names, grams and the food-table rates used for those totals. This lets a later tick reproduce the original plan after default edits. Validate ownership before copying IDs. No separate daily plan items or food versions table.
 3. Ticking creates one linked meal and copies its items in the same transaction. Unticking reverses only that linked meal. Confirm before discarding an edited linked meal. Skipping removes a pending meal from projections. Restore returns it to pending. Off-plan meals have a null link and never remove, tick or skip a plan row.
 4. For new actual items, copy the matching food's rates at logging. A quantity correction retains those rates. Replacing a food copies the replacement's rates. Editing a food never recalculates history. Archive referenced foods instead of deleting them.
-5. Lock the affected day, check the request ID and expected revision, then apply the whole change and advance the revision. A retry returns the existing result without applying it twice. Undo restores the previous affected rows only if no later change intervened. Discard obsolete inverse payloads. Check all referenced IDs against the authenticated user.
+5. Use one request UUID per action, including undo. Reuse it on double taps and retries. In one transaction, deduplicate by user and request ID, apply the change once and retain the inverse only for the user's latest change. A duplicate returns the current day without writing again. Undo restores that change once, then clears the inverse. Keep prior request IDs for deduplication.
 
 ## API contract
 
-Paths below are relative to `/api`. Examples use fictional inputs, shortened UUIDs and abbreviated responses. D means 2030-01-15 in Asia/Kolkata. The server selects the user and rejects any submitted user_id. Use a fixed server identity locally until Phase 7, then require a session for private routes. Day mutations carry an Idempotency-Key UUID and an If-Match revision. Return the updated day revision and change ID for undo.
+Paths below are relative to `/api`. Examples use fictional inputs, shortened UUIDs and abbreviated responses. D means 2030-01-15 in Asia/Kolkata. The server selects the user and rejects any submitted user_id. Use a fixed server identity locally until Phase 7, then require a session for private routes. Day mutations and parser confirmation carry a request UUID in Idempotency-Key. Return a change ID for undo.
 
 | Method and path | Example request | Example response |
 | --- | --- | --- |
@@ -85,20 +82,20 @@ Paths below are relative to `/api`. Examples use fictional inputs, shortened UUI
 | PATCH /foods/:id | /foods/f2 `{"aliases":["fixture"]}` | 200 `{"id":"f2","aliases":["fixture"]}` |
 | GET /plan | No body | 200 `{"plannedKcal":2030,"excessKcal":130}` plus slots and items |
 | PUT /plan | `{"slots":[{"slot":"lunch","items":[{"foodId":"f2","grams":150}]}]}` | 200 `{"plannedKcal":150,"excessKcal":0}` |
-| GET /days/:date | /days/D | 200 `{"revision":3,"kcalLeft":1750,"proteinLeftG":162}` plus targets, plan, meals and activity |
+| GET /days/:date | /days/D | 200 `{"kcalLeft":1750,"proteinLeftG":162}` plus targets, plan, meals and activity |
 | PATCH /days/:date | `{"stepsRaw":7220,"weightKg":72,"trained":true,"cheatDay":true}` | 200 `{"stepsRaw":7220,"stepsCorrected":7003,"cheatDay":true}` |
 | PATCH /days/:date/plan/:id | `{"status":"eaten"}` | 200 `{"status":"eaten","mealId":"m1"}` |
 | POST /days/:date/meals | `{"slot":"snack","items":[{"foodId":"f2","grams":150}]}` | 201 `{"mealId":"m2","kcal":150,"proteinG":15}` |
 | PATCH /meals/:id | /meals/m2 `{"itemId":"i2","grams":120}` | 200 `{"mealId":"m2","kcal":120}` |
 | DELETE /meals/:id | /meals/m2 | 200 `{"deleted":"m2","changeId":"c4"}` |
-| POST /days/:date/undo | `{"changeId":"c4"}` | 200 `{"restored":"m2","revision":5}` |
-| POST /parser/parse | `{"text":"forgot an egg","selectedDate":"2030-01-15"}` | 200 `{"state":"ready","draft":"signed-draft","mealId":"m2"}` |
-| POST /parser/confirm | `{"draft":"signed-draft","choices":[]}` | 200 `{"mealId":"m2","changeId":"c6"}` |
+| POST /days/:date/undo | `{"changeId":"c4"}` | 200 `{"restored":"m2"}` |
+| POST /parser/parse | `{"text":"forgot an egg","selectedDate":"2030-01-15"}` | 200 `{"state":"ready","draft":{"mealId":"m2","add":"egg","count":1}}` |
+| POST /parser/confirm | `{"draft":{"mealId":"m2","add":"egg","count":1},"choices":[]}` | 200 `{"mealId":"m2","changeId":"c6"}` |
 | GET /days/:date/protein-gap | /days/D/protein-gap | 200 `{"remainingG":47,"projectedGapG":12,"options":[]}` |
 | GET /trends | `?from=2030-01-01&to=2030-01-21` | 200 `{"weeks":[{"weighIns":6,"proteinDays":5,"cheatDays":1}]}` plus daily points |
-| GET /maintenance | `?asOf=2030-01-21` | 200 `{"kcalPerDay":2330,"days":21,"intakeDays":21,"weighIns":18,"stable":false}` plus weekly comparisons |
+| GET /maintenance | `?asOf=2030-01-21` | 200 `{"kcalPerDay":2330,"days":21,"intakeDays":21,"weighIns":18,"confidence":"medium","stable":false}` plus weekly comparisons |
 
-The synthetic food numbers illustrate arithmetic only. Real records require a user-supplied or verified source. Clients cannot set meal nutrient snapshots, corrected steps or derived totals. Return 422 for invalid quantities, 401 for expired sessions, 404 for inaccessible resources, 409 for stale drafts or edits and 503 for unavailable dependencies. Example conflict: `{"error":"stale_revision","action":"reload_day"}`.
+The synthetic food numbers illustrate arithmetic only. Real records require a user-supplied or verified source. Clients cannot set meal nutrient snapshots, corrected steps or derived totals. Return 422 for invalid quantities, 401 for expired sessions, 404 for inaccessible resources, 409 for unavailable undo and 503 for unavailable dependencies. Example conflict: `{"error":"undo_unavailable","action":"reload_day"}`.
 
 ## Screens
 
@@ -153,7 +150,7 @@ Use null for missing facts. Target describes the old item in words. Food describ
 3. Explicit references override recency. For “yesterday dinner 2 parotta”, use yesterday's dinner slot. Add a new entry for a clear addition. If replacement versus addition is uncertain, ask. Never fall back to another day when an explicit match is missing.
 4. Match correction targets within that meal. One matching chicken item can change preparation. Ask which item when several match. Reconfirm edible grams if the old quantity included bone. “Forgot an egg” adds one verified portion. “Lunch rice was 500g” sets the quantity once. Never change unrelated items.
 5. Resolve each food and portion through that user's table. Convert known counts to grams. Ask for missing gram weights, unknown foods or competing matches. Do not partially save a multi-item message. Show estimates explicitly.
-6. Parse returns a short-lived signed draft bound to the user, target, request ID and revision. The client immediately confirms a clear draft and shows Undo. For unclear drafts show choices first. Revalidate ownership, revision, food values and choices before one atomic write. Retries reuse the request ID. A stale draft requires review.
+6. Parse returns a plain draft without writing. The client sends it back to confirm automatically for clear entries or after the user resolves ambiguities. Treat the returned draft as untrusted. Revalidate its shape, choices, user ownership, date, meal and item matches, quantities, portions and food records. Compute nutrition server-side. Ask again if anything is unclear. Save atomically with the same request ID on retries and show Undo.
 7. On timeout, refusal or invalid output, preserve the unsent text locally for retry and offer manual entry. No placeholder meal or fabricated nutrition is saved.
 
 ## Calculations
@@ -164,7 +161,7 @@ Use null for missing facts. Target describes the old item in words. Food describ
 - **Trends.** Use calendar dates, count trained days and show corrected steps. Report days within ±15 g of target against five per week and weigh-ins against six. Include logged cheat days in all calculations and flag them. Missing measurements stay missing.
 - **Maintenance.** Require at least 14 days of history. Compute daily seven-day mean weights using recorded weigh-ins. Compare the earliest and latest non-overlapping seven-day windows, at least seven days apart by window end. Weekly loss in kg = (earlier mean − later mean) × 7 ÷ elapsed days between window ends. This makes loss positive and gain negative.
 - **Estimate in kcal/day** = mean recorded daily intake over the same history + weekly loss in kg × 7,700 ÷ 7. For example, 2,000 kcal/day and a 0.3 kg weekly loss give 2,330 kcal/day. This is a tracking estimate. Never adjust targets automatically.
-- **Confidence.** Return “Not enough data” below 14 days or without usable intake and both weight windows. Show elapsed days, intake coverage and weigh-in counts. Confidence increases with longer history and more complete logging. Never count absent days as zero. Flag partial coverage. See open questions for thresholds.
+- **Confidence.** Show “Not enough data” before 14 days or when intake or either weight window is missing. Otherwise divide days with logged intake by calendar days in the interval, including logged cheat days. Compare unrounded coverage. High requires at least 28 days, at least 85% intake coverage and at least 5 weigh-ins per week. Medium requires at least 14 days and 70% coverage when high does not apply. Low covers all other calculable estimates. Show counts and never treat missing days as zero.
 - **Stability.** Recompute weekly estimates as of each comparison date using data available through that date. Require three valid consecutive weekly estimates. Both absolute differences must be strictly below 100 kcal/day before rounding. Missing weeks or differences of exactly 100 break the streak. Stability and confidence are separate.
 
 ## Deployment and privacy
@@ -180,5 +177,5 @@ Derive ownership from the session on every request. Demo data is fictional and i
 - **Vitest** checks arithmetic, historical snapshots, date boundaries, correction selection, plan transitions, duplicate requests, confidence and the exact stability boundary. Component tests cover warnings, clarification, undo and failure recovery.
 - **Fastify with test PostgreSQL** verifies migrations, composite keys, concurrent day creation, rollback, cross-user denial and API contracts. Test public signup rejection and private/demo separation.
 - **Playwright** exercises a full fictional day, corrections, reload, past dates and account switching. Time the workflow on a Pixel 8 against the two-minute daily target.
-- **Parser evaluation** uses 30 private labelled messages with fixed dates and previous meals. Score one pass per complete match of items, quantities, meal, date and correction or clarification. Require at least 26/30 for 85%. Start with a small inexpensive model, compare failures, latency and cost, and choose the lowest-cost candidate meeting the quality and usability goals.
-- **GitHub Actions** runs lint and tests with mocked OpenAI calls on every PR. Phase 8 adds Codex review and a protected nightly live evaluation. Report scores, case IDs and run links only. Separate infrastructure failures from accuracy drops and test issue creation with a controlled regression.
+- **Parser evaluation** uses 30 labelled messages committed with expected results. Match the user's writing style using fictional context, no weights or personal numbers. Score one pass per complete match of items, quantities, meal, date and correction or clarification. Require at least 26/30 for 85%. Start with a small inexpensive model, compare failures, latency and cost, and choose the lowest-cost candidate meeting the quality and usability goals.
+- **GitHub Actions** runs lint and tests with mocked OpenAI calls on every PR. Phase 8 adds Codex review and a protected nightly live evaluation. Open an issue if accuracy is below 85% or the passing count is at least 2 cases below the recorded baseline for the same evaluation set. Report scores, case IDs and run links only. Separate infrastructure failures from accuracy drops and test issue creation with a controlled regression.
