@@ -12,6 +12,7 @@ After the task commit, append one row to `evidence/LOG.md`.
 
 - Create the file with this header if missing. Preserve all existing entries.
 - Keep the summary short and specific. Use YYYY-MM-DD for dates.
+- Stage must be exactly one of Setup, Understand, Plan, Design, Build, Test, Review, Deploy, or Automate.
 - Surface must be CLI, IDE, or cloud.
 - Give a short, task-based justification for the effort level.
 - Get the original task commit hash from Git.
