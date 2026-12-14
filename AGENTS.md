@@ -13,8 +13,13 @@ parotta and biryani.
 
 ## Stack
 
-- `apps/web/` — React, Vite, TypeScript
-- `apps/api/` — Node.js, TypeScript, PostgreSQL
+- `apps/web/` — React, Vite, TypeScript, Recharts
+- `apps/api/` — Node.js, Fastify, TypeScript, Zod, Drizzle
+- PostgreSQL on Neon with pooled runtime connections
+- Better Auth in the API, email/password, public signup disabled
+- OpenAI Structured Outputs for parsing, food table for nutrition
+- Vitest and Playwright, GitHub Actions for CI
+- Vercel for web and API functions, paid Render only as an API fallback
 - npm workspaces
 - `docs/` — plans, design and documentation
 - `evidence/` — task logs and prompts
