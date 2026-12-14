@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/server.ts",
+    "dev": "node --watch --import tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
-    "migrate": "node --env-file-if-exists=../../.env --import tsx src/migrate.ts"
+    "migrate": "node --import tsx src/migrate.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.0",

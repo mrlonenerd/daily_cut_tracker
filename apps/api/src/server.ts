@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { buildApp } from './app.js'
 import { connectDatabase } from './database.js'
+import { loadLocalEnv } from './local-env.js'
 
+loadLocalEnv()
 const config = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
