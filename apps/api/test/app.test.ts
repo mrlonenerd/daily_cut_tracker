@@ -6,7 +6,7 @@ describe('GET /api/health', () => {
     const app = buildApp({ checkDatabase: async () => {} })
     try {
       const response = await app.inject('/api/health')
-      expect(response.statusCode).toBe(418)
+      expect(response.statusCode).toBe(200)
       expect(response.json()).toEqual({ ok: true, db: 'up' })
     } finally {
       await app.close()
